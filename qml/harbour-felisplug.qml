@@ -8,8 +8,6 @@ ApplicationWindow {
 
     allowedOrientations: defaultAllowedOrientations
 
-    property string appVersion: "0.2.0"
-
     // Refresh only when explicitly requested or when returning from the Cover.
     signal refreshRequested()
     property bool wasInBackground: false

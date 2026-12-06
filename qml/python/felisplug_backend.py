@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Parts based on pyEzvizApi by RenierM26 and contributors (Apache-2.0).
+# Modified for FelisPlug; see THIRD_PARTY.md and docs/Apache-2.0.txt.
 """Minimal EZVIZ cloud backend for Felis Plug.
 
 Only the consumer-cloud operations needed by the application are implemented:

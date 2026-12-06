@@ -8,3 +8,7 @@ Makefile
 documentation.list
 *.patch
 fix-felisplug-v*.sh
+
+/translations/*.qm
+/.qmake.stash
+/build/

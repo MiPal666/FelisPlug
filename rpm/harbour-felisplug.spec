@@ -1,19 +1,20 @@
 Name:       harbour-felisplug
 Summary:    Unofficial EZVIZ smart plug controller
-Version:    0.2.0
+Version:    1.0.0
 Release:    1
 License:    GPL-3.0-or-later
-BuildArch:  noarch
-URL:        https://github.com/MiPal666/harbour-felisplug
+URL:        https://github.com/MiPal666/FelisPlug
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
-Requires:   libsailfishapp-launcher
+Requires:   python3-base
+Requires:   python3-libs
 Requires:   pyotherside-qml-plugin-python3-qt5
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.3
 BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  desktop-file-utils
+BuildRequires:  qt5-qttools-linguist
 
 %description
 Unofficial Sailfish OS client for controlling EZVIZ smart plugs.
@@ -24,20 +25,27 @@ Unofficial Sailfish OS client for controlling EZVIZ smart plugs.
 
 %build
 
-%qmake5
+%qmake5 FELISPLUG_BUILD_VERSION=%{version}-%{release}
 
 %make_build
 
 
 %install
 %qmake5_install
+translations_dir="%{buildroot}%{_datadir}/%{name}/translations"
+install -d -m 0755 "$translations_dir"
+for catalog in translations/%{name}-*.ts; do
+    filename=${catalog##*/}
+    lrelease -nounfinished "$catalog" -qm "$translations_dir/${filename%.ts}.qm"
+done
 
 
 desktop-file-install --delete-original  --dir %{buildroot}%{_datadir}/applications  %{buildroot}%{_datadir}/applications/*.desktop
 
 %files
-%defattr(-,root,root,-)
-%defattr(0644,root,root,-)
+%license LICENSE docs/Apache-2.0.txt THIRD_PARTY.md
+%doc README.md CHANGELOG.md
+%{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png

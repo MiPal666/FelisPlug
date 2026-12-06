@@ -1,4 +1,4 @@
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 CoverBackground {
@@ -22,9 +22,12 @@ CoverBackground {
     Column {
         anchors {
             fill: parent
-            margins: Theme.paddingLarge
+            topMargin: Theme.paddingMedium
+            leftMargin: Theme.paddingMedium
+            rightMargin: Theme.paddingMedium
+            bottomMargin: Theme.paddingLarge
         }
-        spacing: Theme.paddingMedium
+        spacing: Theme.paddingSmall
 
         Label {
             width: parent.width
@@ -38,12 +41,12 @@ CoverBackground {
         Label {
             width: parent.width
             text: qsTr("EZVIZ smart plugs")
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Theme.fontSizeTiny
             horizontalAlignment: Text.AlignHCenter
             color: Theme.secondaryColor
             font.pixelSize: Theme.fontSizeSmall
         }
-
-        Item { width: 1; height: Theme.paddingLarge }
 
         Row {
             width: parent.width
@@ -69,6 +72,8 @@ CoverBackground {
                     Label {
                         width: parent.width
                         text: qsTr("On")
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: Theme.fontSizeTiny
                         horizontalAlignment: Text.AlignHCenter
                         color: Theme.primaryColor
                         font.pixelSize: Theme.fontSizeSmall
@@ -104,6 +109,8 @@ CoverBackground {
                     Label {
                         width: parent.width
                         text: qsTr("Off")
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: Theme.fontSizeTiny
                         horizontalAlignment: Text.AlignHCenter
                         color: Theme.primaryColor
                         font.pixelSize: Theme.fontSizeSmall
@@ -120,11 +127,11 @@ CoverBackground {
             }
         }
 
-        Item { width: 1; height: Theme.paddingMedium }
-
         Label {
             width: parent.width
             text: qsTr("Unavailable: %1").arg(unavailableCount)
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Theme.fontSizeTiny
             horizontalAlignment: Text.AlignHCenter
             color: unavailableCount > 0 ? Theme.highlightColor : Theme.secondaryColor
             font.pixelSize: Theme.fontSizeSmall
@@ -133,6 +140,8 @@ CoverBackground {
         Label {
             width: parent.width
             text: qsTr("Total plugs: %1").arg(totalCount)
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Theme.fontSizeTiny
             horizontalAlignment: Text.AlignHCenter
             color: Theme.secondaryColor
             font.pixelSize: Theme.fontSizeSmall

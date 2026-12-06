@@ -16,10 +16,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>About the application</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Unofficial Sailfish OS client for controlling EZVIZ smart plugs through the EZVIZ consumer cloud.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28,7 +24,35 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Your EZVIZ password is never stored. Only the session token is kept locally for subsequent launches.</source>
+        <source>Created by Michal with the assistance of Klára (AI).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source code on GitHub</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>More Felis applications</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Privacy and disclaimer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your EZVIZ password is never stored. Session tokens and account information are stored locally for subsequent launches.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This app is free software under the GNU General Public License, version 3 or any later version (GPL-3.0-or-later). It is provided without warranty. Parts of the EZVIZ backend are based on pyEzvizApi, licensed under Apache 2.0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>GNU GPL v3</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -110,7 +134,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Your password is used only for authentication and is not stored. The EZVIZ session token is stored locally.</source>
+        <source>Your password is used only for authentication and is not stored. EZVIZ session tokens and account information are stored locally.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -16,13 +16,25 @@ Unofficial Sailfish OS client for EZVIZ smart plugs.
 
 ## Requirements
 
-- Sailfish OS
+- Sailfish OS (aarch64 RPM for the Jolla Phone 2026)
 - EZVIZ account
+
+## Installation and build
+
+Download the current RPM from the [GitHub releases](https://github.com/MiPal666/FelisPlug/releases).
+To build with the Sailfish SDK from the project root (aarch64 target):
+
+```sh
+sfdk -c target=SailfishOS-5.1.0.11-aarch64.default -c no-fix-version build
+```
+
+The package includes a native launcher and compiles the Czech translation from
+source. The displayed version is taken from the RPM version and release.
 
 ## Privacy and security
 
 - Your EZVIZ password is never stored.
-- Only the session token is stored locally for subsequent launches.
+- Session and refresh tokens, account information and associated session metadata are stored locally for subsequent launches. The session file is written with mode `0600`.
 
 ## Disclaimer
 
@@ -39,4 +51,9 @@ Felis Plug is licensed under the GNU General Public License v3.0 or later
 (GPL-3.0-or-later).
 
 Parts of the EZVIZ cloud backend are based on pyEzvizApi by RenierM26,
-which is licensed under the Apache License 2.0.
+which is licensed under the Apache License 2.0. See [LICENSE](LICENSE),
+[THIRD_PARTY.md](THIRD_PARTY.md) and [Apache-2.0](docs/Apache-2.0.txt).
+
+Created by Michal with the assistance of Klára (AI).
+
+More Felis applications: https://apps.feliscatus.cz

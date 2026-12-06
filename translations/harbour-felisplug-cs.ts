@@ -16,10 +16,6 @@
         <translation>Verze %1</translation>
     </message>
     <message>
-        <source>About the application</source>
-        <translation>O aplikaci</translation>
-    </message>
-    <message>
         <source>Unofficial Sailfish OS client for controlling EZVIZ smart plugs through the EZVIZ consumer cloud.</source>
         <translation>Neoficiální klient pro Sailfish OS k ovládání chytrých zásuvek EZVIZ prostřednictvím spotřebitelského cloudu EZVIZ.</translation>
     </message>
@@ -28,8 +24,36 @@
         <translation>Tato aplikace není spojena se společnostmi EZVIZ ani Hikvision, není jimi podporována ani sponzorována.</translation>
     </message>
     <message>
-        <source>Your EZVIZ password is never stored. Only the session token is kept locally for subsequent launches.</source>
-        <translation>Heslo k účtu EZVIZ se nikdy neukládá. Pro další spuštění se místně uchovává pouze token relace.</translation>
+        <source>Created by Michal with the assistance of Klára (AI).</source>
+        <translation>Vytvořil Michal s pomocí Kláry (AI)</translation>
+    </message>
+    <message>
+        <source>Source code on GitHub</source>
+        <translation>Zdrojový kód na GitHubu</translation>
+    </message>
+    <message>
+        <source>More Felis applications</source>
+        <translation>Další aplikace Felis</translation>
+    </message>
+    <message>
+        <source>Privacy and disclaimer</source>
+        <translation>Soukromí a upozornění</translation>
+    </message>
+    <message>
+        <source>Your EZVIZ password is never stored. Session tokens and account information are stored locally for subsequent launches.</source>
+        <translation>Heslo k účtu EZVIZ se nikdy neukládá. Tokeny relace a údaje o účtu se místně uchovávají pro další spuštění.</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Licence</translation>
+    </message>
+    <message>
+        <source>This app is free software under the GNU General Public License, version 3 or any later version (GPL-3.0-or-later). It is provided without warranty. Parts of the EZVIZ backend are based on pyEzvizApi, licensed under Apache 2.0.</source>
+        <translation>Tato aplikace je svobodný software pod licencí GNU General Public License verze 3 nebo kterékoli novější (GPL-3.0-or-later). Je poskytována bez záruky. Části backendu EZVIZ vycházejí z projektu pyEzvizApi s licencí Apache 2.0.</translation>
+    </message>
+    <message>
+        <source>GNU GPL v3</source>
+        <translation>GNU GPL v3</translation>
     </message>
 </context>
 <context>
@@ -106,8 +130,8 @@
         <translation>Zpět k přihlášení</translation>
     </message>
     <message>
-        <source>Your password is used only for authentication and is not stored. The EZVIZ session token is stored locally.</source>
-        <translation>Heslo se používá pouze pro přihlášení a neukládá se. Token relace EZVIZ se ukládá místně.</translation>
+        <source>Your password is used only for authentication and is not stored. EZVIZ session tokens and account information are stored locally.</source>
+        <translation>Heslo se používá pouze pro přihlášení a neukládá se. Tokeny relace EZVIZ a údaje o účtu se ukládají místně.</translation>
     </message>
     <message>
         <source>Logout</source>

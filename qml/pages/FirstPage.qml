@@ -276,7 +276,7 @@ Page {
                 wrapMode: Text.Wrap
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeSmall
-                text: qsTr("Your password is used only for authentication and is not stored. The EZVIZ session token is stored locally.")
+                text: qsTr("Your password is used only for authentication and is not stored. EZVIZ session tokens and account information are stored locally.")
             }
         }
     }
@@ -290,9 +290,7 @@ Page {
         PullDownMenu {
             MenuItem {
                 text: qsTr("About")
-                onClicked: pageStack.push(Qt.resolvedUrl("AboutPage.qml"), {
-                    "appVersion": appWindowRef ? appWindowRef.appVersion : "0.2.0"
-                })
+                onClicked: pageStack.push(Qt.resolvedUrl("AboutPage.qml"))
             }
             MenuItem {
                 text: qsTr("Logout")

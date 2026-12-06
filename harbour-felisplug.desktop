@@ -2,7 +2,7 @@
 Type=Application
 X-Nemo-Application-Type=silica-qt5
 Icon=harbour-felisplug
-Exec=sailfish-qml harbour-felisplug
+Exec=harbour-felisplug
 Name=Felis Plug for EZVIZ
 X-Desktop-File-Install-Version=0.20
 
