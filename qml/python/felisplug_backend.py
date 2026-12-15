@@ -213,7 +213,14 @@ def _http_json(method, path, params=None, data=None, host=None,
         status = exc.code
         exc.close()
         if status == 401 and include_session and retry_401 and _token.get("rf_session_id"):
-            _refresh_session()
+            try:
+                _refresh_session()
+            except AuthRequired:
+                raise
+            except EzvizError:
+                # A failure on the refresh endpoint is not a rejection of the
+                # relay endpoint; it must never enable a legacy relay retry.
+                raise TransportError("Could not refresh EZVIZ session") from None
             return _http_json(
                 method,
                 path,
