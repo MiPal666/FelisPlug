@@ -226,6 +226,9 @@ def _http_json(method, path, params=None, data=None, host=None,
             )
         if 300 <= status < 400:
             raise TransportError("EZVIZ HTTP redirect refused") from None
+        # Explicit unsupported endpoint responses permit legacy API fallback.
+        if status in (404, 405, 501):
+            raise EzvizError("EZVIZ endpoint unavailable", code=status) from None
         # Do not include an untrusted error body, URL or headers in UI/logs.
         raise TransportError("EZVIZ HTTP error ({})".format(status)) from None
     except (urllib.error.URLError, OSError):
@@ -446,8 +449,16 @@ def _commit_login(candidate):
 
 def _as_bool(value):
     if isinstance(value, str):
-        return value.strip().lower() in ("1", "true", "yes", "on")
-    return bool(value)
+        value = value.strip().lower()
+        if value in ("1", "true", "yes", "on"):
+            return True
+        if value in ("0", "false", "no", "off"):
+            return False
+    elif type(value) is bool:
+        return value
+    elif type(value) is int and value in (0, 1):
+        return bool(value)
+    return None
 
 
 def _fetch_pagelist_filter(page_filter):
