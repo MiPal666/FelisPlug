@@ -34,7 +34,10 @@ source. The displayed version is taken from the RPM version and release.
 ## Privacy and security
 
 - Your EZVIZ password is never stored.
-- Session and refresh tokens, account information and associated session metadata are stored locally for subsequent launches. The session file is written with mode `0600`.
+- Session and refresh tokens are stored in owner-only device-lock Sailfish Secrets. The configuration contains opaque secret identifiers and optional sign-in account metadata, not tokens.
+- Existing plaintext sessions are migrated only after successful secure storage and readback. Local logout is recorded before secret cleanup; server logout may remain unconfirmed when offline.
+- HTTPS requests validate the server certificate and the EZVIZ regional API hostname; HTTP redirects are refused.
+- Rolling back to 1.0.0 after migration requires signing in again; do not recreate a plaintext token file.
 
 ## Disclaimer
 
