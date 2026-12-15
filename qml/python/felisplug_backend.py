@@ -647,8 +647,13 @@ def _set_switch_request(serial, enabled):
         # A failed response does not prove that the relay was not switched.
         # Never issue a second command via the legacy endpoint in this case.
         raise
+    except AuthRequired:
+        raise
     except EzvizError as exc:
-        if exc.code in (2003, 2009):
+        # Only an explicit unsupported endpoint permits the compatibility
+        # fallback. Authentication, storage and other errors are not evidence
+        # that the first command was rejected before execution.
+        if exc.code not in (404, 405, 501):
             raise
         first_error = exc
 
