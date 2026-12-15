@@ -37,6 +37,7 @@ Page {
         for (var i = 0; i < plugs.length; ++i) {
             var isOn = plugs[i].is_on === true
             var isAvailable = plugs[i].online !== false
+                    && (plugs[i].is_on === true || plugs[i].is_on === false)
 
             if (!isAvailable)
                 unavailableCount += 1
@@ -58,6 +59,12 @@ Page {
     }
 
 
+    function invalidatePlugs() {
+        for (var i = 0; i < plugModel.count; ++i)
+            plugModel.setProperty(i, "isAvailable", false)
+        updateCoverCounts(0, 0, plugModel.count, plugModel.count)
+    }
+
     function formatBackendError(result) {
         var code = parseInt(result.error_code)
         var hasCode = !isNaN(code)
@@ -75,6 +82,14 @@ Page {
         }
         if (hasCode)
             return qsTr("EZVIZ service error (code %1).").arg(code)
+        if (result.error === "Verification expired. Sign in again.")
+            return qsTr("Verification expired. Sign in again.")
+        if (result.error === "Signed out locally. EZVIZ server logout could not be confirmed.")
+            return qsTr("Signed out locally. EZVIZ server logout could not be confirmed.")
+        if (result.error === "Local logout could not be saved. Retry logout.")
+            return qsTr("Local logout could not be saved. Retry logout.")
+        if (result.error === "Authentication failed. Sign in again.")
+            return qsTr("Authentication failed. Sign in again.")
         return result.error || qsTr("Unknown error")
     }
 
@@ -83,6 +98,8 @@ Page {
 
         if (!result) {
             errorText = qsTr("Empty response from backend")
+            if (viewState === "plugs")
+                invalidatePlugs()
             return
         }
 
@@ -106,13 +123,15 @@ Page {
             passwordField.text = ""
             viewState = "mfa"
         } else if (result.status === "login_required") {
-            errorText = ""
+            errorText = result.error ? formatBackendError(result) : ""
             passwordField.text = ""
             mfaField.text = ""
             replacePlugs([])
             viewState = "login"
         } else {
             errorText = formatBackendError(result)
+            if (viewState === "plugs" && result.plugs === undefined)
+                invalidatePlugs()
             if (viewState === "loading")
                 viewState = "login"
         }
@@ -131,6 +150,8 @@ Page {
     }
 
     function backendCall(name, args) {
+        if (busy && name !== "felisplug_backend.initialize")
+            return
         busy = true
         python.call(name, args || [], function(result) {
             applyResult(result)
@@ -153,10 +174,13 @@ Page {
 
         onError: {
             busy = false
-            errorText = traceback
+            errorText = qsTr("Backend operation failed. Please try again.")
+            passwordField.text = ""
+            mfaField.text = ""
+            if (viewState === "plugs")
+                invalidatePlugs()
             if (viewState === "loading")
                 viewState = "login"
-            console.log("Python error: " + traceback)
         }
     }
 
@@ -206,7 +230,7 @@ Page {
                 placeholderText: qsTr("Password")
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhNoPredictiveText
-                EnterKey.enabled: text.length > 0 && accountField.text.length > 0
+                EnterKey.enabled: !busy && text.length > 0 && accountField.text.length > 0
                 EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                 EnterKey.onClicked: signInButton.clicked()
             }
@@ -217,10 +241,13 @@ Page {
                 visible: viewState === "login"
                 enabled: !busy && accountField.text.length > 0 && passwordField.text.length > 0
                 text: qsTr("Sign in")
-                onClicked: page.backendCall(
-                    "felisplug_backend.login",
-                    [accountField.text, passwordField.text]
-                )
+                onClicked: {
+                    if (busy || !accountField.text.length || !passwordField.text.length)
+                        return
+                    page.backendCall("felisplug_backend.login",
+                                     [accountField.text, passwordField.text])
+                    passwordField.text = ""
+                }
             }
 
             TextField {
@@ -231,7 +258,7 @@ Page {
                 label: qsTr("Verification code")
                 placeholderText: qsTr("Verification code")
                 inputMethodHints: Qt.ImhDigitsOnly
-                EnterKey.enabled: text.length > 0
+                EnterKey.enabled: !busy && text.length > 0
                 EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                 EnterKey.onClicked: verifyButton.clicked()
             }
@@ -242,10 +269,12 @@ Page {
                 visible: viewState === "mfa"
                 enabled: !busy && mfaField.text.length > 0
                 text: qsTr("Verify")
-                onClicked: page.backendCall(
-                    "felisplug_backend.submit_mfa",
-                    [mfaField.text]
-                )
+                onClicked: {
+                    if (busy || !mfaField.text.length)
+                        return
+                    page.backendCall("felisplug_backend.submit_mfa", [mfaField.text])
+                    mfaField.text = ""
+                }
             }
 
             Button {
@@ -253,11 +282,7 @@ Page {
                 visible: viewState === "mfa"
                 enabled: !busy
                 text: qsTr("Back to sign in")
-                onClicked: {
-                    errorText = ""
-                    mfaField.text = ""
-                    viewState = "login"
-                }
+                onClicked: page.backendCall("felisplug_backend.cancel_mfa", [])
             }
 
             Label {
@@ -365,10 +390,13 @@ Page {
                 enabled: !busy && isAvailable
                 opacity: isAvailable ? 1.0 : 0.30
 
-                onClicked: page.backendCall(
-                    "felisplug_backend.set_plug",
-                    [serial, checked, plugName]
-                )
+                onClicked: {
+                    var requested = checked
+                    // Display the last confirmed state until the backend returns.
+                    checked = Qt.binding(function() { return isOn })
+                    page.backendCall("felisplug_backend.set_plug",
+                                     [serial, requested, plugName])
+                }
             }
         }
 
