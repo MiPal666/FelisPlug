@@ -9,6 +9,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QSharedPointer>
+#include <QThread>
 #include <QUuid>
 #include <QWaitCondition>
 #include <Secrets/deletesecretrequest.h>
@@ -185,7 +186,7 @@ extern "C" Q_DECL_EXPORT int felisplug_secrets_rpc(const char *input, std::size_
         return -1;
 
     QMutexLocker lock(&rpcMutex);
-    if (!bridge || pending.size() >= 4)
+    if (!bridge || QThread::currentThread() == bridge->thread() || !pending.isEmpty())
         return -1;
     const qulonglong id = ++nextId;
     const auto state = QSharedPointer<RpcState>::create();
@@ -206,6 +207,10 @@ extern "C" Q_DECL_EXPORT int felisplug_secrets_rpc(const char *input, std::size_
         state->readyCondition.wait(&rpcMutex, static_cast<unsigned long>(remaining));
     }
     pending.remove(id);
+    // Do not race a late, uncertain native operation with a new transaction.
+    // The persistent pending-ID journal is recovered on the next launch.
+    if (!state->ready)
+        bridge = nullptr;
     if (!state->ready || state->response.isEmpty() ||
             static_cast<std::size_t>(state->response.size()) > capacity)
         return -1;
