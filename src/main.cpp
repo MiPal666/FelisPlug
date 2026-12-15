@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <sailfishapp.h>
+#include "sessionsecrets.h"
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QQuickView>
@@ -25,6 +27,10 @@ int main(int argc, char *argv[])
     if (translator.load(QLocale::system(), QStringLiteral("harbour-felisplug"),
                         QStringLiteral("-"), SailfishApp::pathTo(QStringLiteral("translations")).toLocalFile()))
         app->installTranslator(&translator);
+
+    SessionSecrets secrets;
+    QObject::connect(app.data(), &QCoreApplication::aboutToQuit,
+                     &secrets, &SessionSecrets::shutdown);
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     view->setSource(SailfishApp::pathTo(QStringLiteral("qml/harbour-felisplug.qml")));
