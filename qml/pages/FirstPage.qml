@@ -90,6 +90,20 @@ Page {
             return qsTr("Local logout could not be saved. Retry logout.")
         if (result.error === "Authentication failed. Sign in again.")
             return qsTr("Authentication failed. Sign in again.")
+        if (result.error === "Secure session storage unavailable. Restart or retry.")
+            return qsTr("Secure session storage unavailable. Restart or retry.")
+        if (result.error === "Signed out locally. Secure storage cleanup is pending.")
+            return qsTr("Signed out locally. Secure storage cleanup is pending.")
+        if (result.error === "Signed out locally. Server logout unconfirmed; secure storage cleanup pending.")
+            return qsTr("Signed out locally. Server logout unconfirmed; secure storage cleanup pending.")
+        if (result.error === "Session expired. Secure storage cleanup is pending.")
+            return qsTr("Session expired. Secure storage cleanup is pending.")
+        if (result.error === "Session expired")
+            return qsTr("Session expired")
+        if (result.error === "Login required")
+            return qsTr("Login required")
+        if (result.error === "Signed in. Device list unavailable; refresh to retry.")
+            return qsTr("Signed in. Device list unavailable; refresh to retry.")
         return result.error || qsTr("Unknown error")
     }
 
@@ -110,7 +124,7 @@ Page {
             replacePlugs(result.plugs)
 
         if (result.status === "ok") {
-            errorText = ""
+            errorText = result.error ? formatBackendError(result) : ""
             accountField.focus = false
             passwordField.focus = false
             mfaField.focus = false
@@ -301,7 +315,7 @@ Page {
                 wrapMode: Text.Wrap
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeSmall
-                text: qsTr("Your password is used only for authentication and is not stored. EZVIZ session tokens and account information are stored locally.")
+                text: qsTr("Your password is used only for authentication and is not stored. EZVIZ session tokens are protected by Sailfish Secrets.")
             }
         }
     }
