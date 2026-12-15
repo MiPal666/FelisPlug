@@ -1,15 +1,17 @@
 Name:       harbour-felisplug
 Summary:    Unofficial EZVIZ smart plug controller
-Version:    1.0.0
-Release:    1
+Version:    1.0.1
+Release:    0.1
 License:    GPL-3.0-or-later
 URL:        https://github.com/MiPal666/FelisPlug
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   python3-base
 Requires:   python3-libs
+Requires:   sailfishsecretsdaemon
 Requires:   pyotherside-qml-plugin-python3-qt5
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.3
+BuildRequires:  pkgconfig(sailfishsecrets)
 BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
