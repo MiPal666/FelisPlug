@@ -11,6 +11,7 @@
 - Avoid retrying relay commands after ambiguous errors and retain confirmed device state.
 - Sanitize backend errors and clear login fields; update Czech translations.
 - Add offline and loopback TLS regression tests.
+- Read the installed RPM version at startup to avoid stale About version after incremental builds.
 
 ## 1.0.0
 
