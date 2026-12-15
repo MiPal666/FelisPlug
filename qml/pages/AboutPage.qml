@@ -77,7 +77,7 @@ Page {
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
-                text: qsTr("Your EZVIZ password is never stored. Session tokens and account information are stored locally for subsequent launches.")
+                text: qsTr("Your EZVIZ password is never stored. Session credentials are protected by Sailfish Secrets for subsequent launches.")
                 wrapMode: Text.Wrap
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeSmall
