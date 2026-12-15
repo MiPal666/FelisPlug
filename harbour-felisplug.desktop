@@ -9,4 +9,4 @@ X-Desktop-File-Install-Version=0.20
 [X-Sailjail]
 OrganizationName=cz.feliscatus
 ApplicationName=felisplug
-Permissions=Internet
+Permissions=Internet;Secrets
