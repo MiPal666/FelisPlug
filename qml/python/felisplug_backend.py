@@ -13,6 +13,8 @@ account name are stored in the application's private config directory.
 import hashlib
 import json
 import os
+import re
+import ssl
 from pathlib import Path
 import tempfile
 import time
@@ -24,6 +26,10 @@ import uuid
 
 DEFAULT_API = "apiieu.ezvizlife.com"
 TIMEOUT = 25
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+MAX_PAGE_BYTES = 16 * 1024 * 1024
+MAX_JSON_DEPTH = 32
+MAX_REGION_HOPS = 4
 PLUG_SWITCH_TYPE = 14
 
 LOGIN_PATH = "/v3/users/login/v5"
@@ -45,6 +51,10 @@ class EzvizError(Exception):
     def __init__(self, message, code=None):
         super().__init__(message)
         self.code = code
+
+
+class TransportError(EzvizError):
+    """The request outcome is unknown or its transport was rejected."""
 
 
 class AuthRequired(EzvizError):
@@ -126,22 +136,63 @@ def _save_token():
             pass
 
 
+def _validated_host(host):
+    # Consumer regional API hosts, not arbitrary EZVIZ subdomains.
+    # Do not accept URL syntax, ports, credentials, Unicode or trailing dots.
+    if not isinstance(host, str) or not re.fullmatch(
+            r"api[a-z0-9]{0,24}\.ezvizlife\.com", host, re.ASCII):
+        raise TransportError("Untrusted EZVIZ API host")
+    return host
+
+
 def _api_host():
-    return str(_token.get("api_url") or DEFAULT_API)
+    return _validated_host(_token.get("api_url") or DEFAULT_API)
 
 
-def _json_from_response(response):
-    raw = response.read().decode("utf-8", "replace")
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _make_opener():
+    # HTTP redirects are not part of the consumer API region negotiation.
+    return urllib.request.build_opener(
+        _NoRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context())
+    )
+
+
+def _check_json_depth(value, depth=0):
+    if depth > MAX_JSON_DEPTH:
+        raise TransportError("EZVIZ JSON nesting limit exceeded")
+    if isinstance(value, dict):
+        for child in value.values():
+            _check_json_depth(child, depth + 1)
+    elif isinstance(value, list):
+        for child in value:
+            _check_json_depth(child, depth + 1)
+
+
+def _json_from_response(response, budget=None):
+    raw = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise TransportError("EZVIZ response is too large")
+    if budget is not None:
+        budget[0] -= len(raw)
+        if budget[0] < 0:
+            raise TransportError("EZVIZ device list is too large")
     try:
-        return json.loads(raw)
-    except ValueError as exc:
-        raise EzvizError("EZVIZ returned invalid JSON: {}".format(raw[:300])) from exc
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):
+        raise TransportError("EZVIZ returned invalid JSON") from None
+    if not isinstance(payload, dict):
+        raise TransportError("EZVIZ returned an invalid response")
+    _check_json_depth(payload)
+    return payload
 
 
 def _http_json(method, path, params=None, data=None, host=None,
-               include_session=True, retry_401=True):
-    if host is None:
-        host = _api_host()
+               include_session=True, retry_401=True, budget=None):
+    host = _validated_host(host) if host is not None else _api_host()
 
     query = ""
     if params:
@@ -163,10 +214,12 @@ def _http_json(method, path, params=None, data=None, host=None,
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            return _json_from_response(response)
+        with _make_opener().open(request, timeout=TIMEOUT) as response:
+            return _json_from_response(response, budget)
     except urllib.error.HTTPError as exc:
-        if exc.code == 401 and retry_401 and _token.get("rf_session_id"):
+        status = exc.code
+        exc.close()
+        if status == 401 and include_session and retry_401 and _token.get("rf_session_id"):
             _refresh_session()
             return _http_json(
                 method,
@@ -176,15 +229,14 @@ def _http_json(method, path, params=None, data=None, host=None,
                 host=_api_host(),
                 include_session=include_session,
                 retry_401=False,
+                budget=budget,
             )
-
-        try:
-            detail = exc.read().decode("utf-8", "replace")[:500]
-        except Exception:
-            detail = ""
-        raise EzvizError("HTTP {}: {}".format(exc.code, detail or exc.reason)) from exc
-    except urllib.error.URLError as exc:
-        raise EzvizError("Network error: {}".format(exc.reason)) from exc
+        if 300 <= status < 400:
+            raise TransportError("EZVIZ HTTP redirect refused") from None
+        # Do not include an untrusted error body, URL or headers in UI/logs.
+        raise TransportError("EZVIZ HTTP error ({})".format(status)) from None
+    except (urllib.error.URLError, OSError):
+        raise TransportError("EZVIZ network or TLS error") from None
 
 
 def _meta_code(payload):
@@ -232,7 +284,7 @@ def _refresh_session():
         _save_token()
         raise AuthRequired("Session expired")
 
-    raise EzvizError("Could not refresh EZVIZ session: {}".format(payload.get("meta")))
+    raise EzvizError("Could not refresh EZVIZ session")
 
 
 def _send_mfa_code(account):
@@ -244,16 +296,18 @@ def _send_mfa_code(account):
         retry_401=False,
     )
     if not _is_ok(payload):
-        raise EzvizError("Could not request MFA code: {}".format(payload.get("meta")))
+        raise EzvizError("Could not request MFA code")
 
 
-def _perform_login(sms_code=None):
+def _perform_login(sms_code=None, visited=()):
     global _token, _pending_account, _pending_password_hash
 
     if not _pending_account or not _pending_password_hash:
         raise AuthRequired("Enter account and password again")
 
-    host = str(_token.get("api_url") or DEFAULT_API)
+    host = _api_host()
+    if host in visited or len(visited) >= MAX_REGION_HOPS:
+        raise TransportError("EZVIZ region negotiation limit exceeded")
     payload = {
         "account": _pending_account,
         "password": _pending_password_hash,
@@ -279,8 +333,8 @@ def _perform_login(sms_code=None):
         new_host = area.get("apiDomain")
         if not new_host:
             raise EzvizError("EZVIZ did not return the account region")
-        _token["api_url"] = str(new_host)
-        return _perform_login(sms_code)
+        _token["api_url"] = _validated_host(new_host)
+        return _perform_login(sms_code, visited + (host,))
 
     if code in (6002, "6002") and not sms_code:
         _send_mfa_code(_pending_account)
@@ -311,7 +365,7 @@ def _perform_login(sms_code=None):
         "session_id": str(login_session.get("sessionId") or ""),
         "rf_session_id": str(login_session.get("rfSessionId") or ""),
         "username": str(login_user.get("username") or ""),
-        "api_url": str(login_area.get("apiDomain") or host),
+        "api_url": _validated_host(login_area.get("apiDomain") or host),
         "account": _pending_account,
     }
 
@@ -332,6 +386,7 @@ def _as_bool(value):
 def _fetch_pagelist_filter(page_filter):
     offset = 0
     limit = 30
+    budget = [MAX_PAGE_BYTES]
 
     merged = {
         "deviceInfos": [],
@@ -349,10 +404,11 @@ def _fetch_pagelist_filter(page_filter):
                 "offset": offset,
                 "filter": page_filter,
             },
+            budget=budget,
         )
 
         if not _is_ok(payload):
-            raise EzvizError("Could not load devices: {}".format(payload.get("meta")))
+            raise EzvizError("Could not load devices")
 
         device_infos = payload.get("deviceInfos")
         if isinstance(device_infos, list):
@@ -509,6 +565,10 @@ def _set_switch_request(serial, enabled):
                 error_code = None
             raise EzvizError("V3 switch request failed", code=error_code)
         return
+    except TransportError:
+        # A failed response does not prove that the relay was not switched.
+        # Never issue a second command via the legacy endpoint in this case.
+        raise
     except EzvizError as exc:
         if exc.code in (2003, 2009):
             raise
