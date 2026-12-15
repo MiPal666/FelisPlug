@@ -1,6 +1,11 @@
 TARGET = harbour-felisplug
 CONFIG += sailfishapp_no_deploy_qml sailfishapp c++11
-SOURCES += src/main.cpp
+SOURCES += src/main.cpp src/sessionsecrets.cpp
+HEADERS += src/sessionsecrets.h
+CONFIG += link_pkgconfig
+PKGCONFIG += sailfishsecrets
+INCLUDEPATH += /usr/include/Sailfish
+QMAKE_LFLAGS += -Wl,--export-dynamic
 !isEmpty(FELISPLUG_BUILD_VERSION): DEFINES += FELISPLUG_BUILD_VERSION=$$FELISPLUG_BUILD_VERSION
 
 app_qml.files = qml/harbour-felisplug.qml icons/172x172/harbour-felisplug.png
@@ -9,7 +14,7 @@ app_pages.files = qml/pages/FirstPage.qml qml/pages/AboutPage.qml qml/pages/Seco
 app_pages.path = $$app_qml.path/pages
 app_cover.files = qml/cover/CoverPage.qml
 app_cover.path = $$app_qml.path/cover
-app_python.files = qml/python/felisplug_backend.py
+app_python.files = qml/python/felisplug_backend.py qml/python/felisplug_store.py
 app_python.path = $$app_qml.path/python
 INSTALLS += app_qml app_pages app_cover app_python
 
