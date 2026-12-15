@@ -17,6 +17,7 @@ import re
 import ssl
 from pathlib import Path
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -30,6 +31,7 @@ MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_PAGE_BYTES = 16 * 1024 * 1024
 MAX_JSON_DEPTH = 32
 MAX_REGION_HOPS = 4
+MFA_TTL = 300
 PLUG_SWITCH_TYPE = 14
 
 LOGIN_PATH = "/v3/users/login/v5"
@@ -43,8 +45,9 @@ CONFIG_DIR = Path.home() / ".config" / "cz.feliscatus" / "felisplug"
 SESSION_FILE = CONFIG_DIR / "session.json"
 
 _token = {}
-_pending_account = None
-_pending_password_hash = None
+_pending = None
+_pending_timer = None
+_pending_lock = threading.Lock()
 
 
 class EzvizError(Exception):
@@ -62,7 +65,9 @@ class AuthRequired(EzvizError):
 
 
 class MfaRequired(EzvizError):
-    pass
+    def __init__(self, host):
+        super().__init__("Verification code sent")
+        self.host = host
 
 
 def _feature_code():
@@ -109,7 +114,8 @@ def _load_token():
     return _token
 
 
-def _save_token():
+def _save_token(candidate=None):
+    candidate = _token if candidate is None else candidate
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(str(CONFIG_DIR), 0o700)
@@ -123,7 +129,7 @@ def _save_token():
     )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(_token, handle, ensure_ascii=False, indent=2)
+            json.dump(candidate, handle, ensure_ascii=False, indent=2)
             handle.write("\n")
         os.chmod(tmp_name, 0o600)
         os.replace(tmp_name, str(SESSION_FILE))
@@ -255,6 +261,7 @@ def _is_ok(payload):
 
 
 def _refresh_session():
+    global _token
     if not _token.get("rf_session_id"):
         raise AuthRequired("Login required")
 
@@ -271,27 +278,30 @@ def _refresh_session():
     code = _meta_code(payload)
     if code in (200, "200"):
         info = payload.get("sessionInfo") or {}
-        _token["session_id"] = str(info.get("sessionId") or "")
-        _token["rf_session_id"] = str(info.get("refreshSessionId") or "")
-        if not _token["session_id"] or not _token["rf_session_id"]:
+        candidate = dict(_token,
+                         session_id=str(info.get("sessionId") or ""),
+                         rf_session_id=str(info.get("refreshSessionId") or ""))
+        if not candidate["session_id"] or not candidate["rf_session_id"]:
             raise AuthRequired("EZVIZ returned an incomplete session")
-        _save_token()
+        _save_token(candidate)
+        _token = candidate
         return
 
     if code in (403, "403"):
-        _token["session_id"] = None
-        _token["rf_session_id"] = None
-        _save_token()
+        candidate = {"account": str(_token.get("account") or ""), "api_url": DEFAULT_API}
+        _token = candidate
+        _save_token(candidate)
         raise AuthRequired("Session expired")
 
     raise EzvizError("Could not refresh EZVIZ session")
 
 
-def _send_mfa_code(account):
+def _send_mfa_code(account, host):
     payload = _http_json(
         "POST",
         MFA_SEND_PATH,
         data={"from": account, "bizType": "TERMINAL_BIND"},
+        host=host,
         include_session=False,
         retry_401=False,
     )
@@ -299,18 +309,13 @@ def _send_mfa_code(account):
         raise EzvizError("Could not request MFA code")
 
 
-def _perform_login(sms_code=None, visited=()):
-    global _token, _pending_account, _pending_password_hash
-
-    if not _pending_account or not _pending_password_hash:
-        raise AuthRequired("Enter account and password again")
-
-    host = _api_host()
+def _perform_login(account, password_hash, host=DEFAULT_API, sms_code=None, visited=()):
+    host = _validated_host(host)
     if host in visited or len(visited) >= MAX_REGION_HOPS:
         raise TransportError("EZVIZ region negotiation limit exceeded")
     payload = {
-        "account": _pending_account,
-        "password": _pending_password_hash,
+        "account": account,
+        "password": password_hash,
         "featureCode": FEATURE_CODE,
         "msgType": "3" if sms_code else "0",
         "bizType": "TERMINAL_BIND" if sms_code else "",
@@ -333,12 +338,12 @@ def _perform_login(sms_code=None, visited=()):
         new_host = area.get("apiDomain")
         if not new_host:
             raise EzvizError("EZVIZ did not return the account region")
-        _token["api_url"] = _validated_host(new_host)
-        return _perform_login(sms_code, visited + (host,))
+        return _perform_login(account, password_hash, _validated_host(new_host),
+                              sms_code, visited + (host,))
 
     if code in (6002, "6002") and not sms_code:
-        _send_mfa_code(_pending_account)
-        raise MfaRequired("Verification code sent")
+        _send_mfa_code(account, host)
+        raise MfaRequired(host)
 
     if code in (1011, "1011", 1012, "1012"):
         raise EzvizError("Invalid verification code", code=int(code))
@@ -361,20 +366,81 @@ def _perform_login(sms_code=None, visited=()):
     login_area = result.get("loginArea") or {}
     login_user = result.get("loginUser") or {}
 
-    _token = {
+    candidate = {
         "session_id": str(login_session.get("sessionId") or ""),
         "rf_session_id": str(login_session.get("rfSessionId") or ""),
         "username": str(login_user.get("username") or ""),
         "api_url": _validated_host(login_area.get("apiDomain") or host),
-        "account": _pending_account,
+        "account": account,
     }
 
-    if not _token["session_id"] or not _token["rf_session_id"]:
+    if not candidate["session_id"] or not candidate["rf_session_id"]:
         raise EzvizError("EZVIZ returned an incomplete login session")
+    return candidate
 
-    _save_token()
-    _pending_password_hash = None
-    return True
+
+def _clear_pending_locked():
+    global _pending, _pending_timer
+    _pending = None
+    if _pending_timer is not None:
+        _pending_timer.cancel()
+        _pending_timer = None
+
+
+def _clear_pending():
+    with _pending_lock:
+        _clear_pending_locked()
+
+
+def _expire_pending(generation):
+    with _pending_lock:
+        if _pending is not None and _pending[4] is generation:
+            _clear_pending_locked()
+
+
+def _set_pending(account, password_hash, host, deadline=None):
+    global _pending, _pending_timer
+    with _pending_lock:
+        _clear_pending_locked()
+        if deadline is None:
+            deadline = time.monotonic() + MFA_TTL
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        generation = object()
+        _pending = (account, password_hash, host, deadline, generation)
+        _pending_timer = threading.Timer(remaining, _expire_pending, args=(generation,))
+        _pending_timer.daemon = True
+        _pending_timer.start()
+        return True
+
+
+def _take_pending():
+    with _pending_lock:
+        context = _pending
+        _clear_pending_locked()
+        if context is not None and context[3] > time.monotonic():
+            return context[:4]
+        return None
+
+
+def _login_required(account="", error=None):
+    result = {"status": "login_required", "account": account}
+    if error:
+        result["error"] = error
+    return result
+
+
+def cancel_mfa():
+    _clear_pending()
+    return _login_required()
+
+
+def _commit_login(candidate):
+    global _token
+    _save_token(candidate)
+    _token = candidate
+    return _result_ok()
 
 
 def _as_bool(value):
@@ -608,7 +674,7 @@ def _result_ok(plugs=None):
 def _result_error(message, plugs=None, serial=None, device_name=None, error_kind=None):
     result = {
         "status": "error",
-        "error": str(message),
+        "error": str(message) if isinstance(message, (EzvizError, str)) else "Unexpected EZVIZ backend error",
         "account": str(_token.get("account") or ""),
     }
     error_code = getattr(message, "code", None)
@@ -643,47 +709,53 @@ def initialize():
 
 
 def login(account, password):
-    """Authenticate with account/password. Password is retained only in RAM for MFA."""
-    global _pending_account, _pending_password_hash, _token
-
+    """Authenticate without persisting the password or its reusable hash."""
+    _clear_pending()
     account = str(account or "").strip()
     password = str(password or "")
-
     if not account or not password:
         return _result_error("Enter account and password")
 
-    _pending_account = account
-    _pending_password_hash = hashlib.md5(password.encode("utf-8")).hexdigest()
-
-    if not _token:
-        _load_token()
-    _token["account"] = account
-    if not _token.get("api_url"):
-        _token["api_url"] = DEFAULT_API
-
+    password_hash = hashlib.md5(password.encode("utf-8")).hexdigest()
+    del password
     try:
-        _perform_login()
-        return _result_ok()
-    except MfaRequired:
+        # Region negotiation is isolated from the currently stored account.
+        candidate = _perform_login(account, password_hash)
+        return _commit_login(candidate)
+    except MfaRequired as exc:
+        _set_pending(account, password_hash, exc.host)
         return {
             "status": "mfa_required",
             "account": account,
             "message": "Verification code sent",
         }
     except Exception as exc:
-        return _result_error(exc)
+        result = _result_error(exc)
+        result["account"] = account
+        return result
 
 
 def submit_mfa(code):
+    context = _take_pending()
+    if context is None:
+        return _login_required(error="Verification expired. Sign in again.")
+    account, password_hash, host, deadline = context
     code = str(code or "").strip()
-    if not code.isdigit():
-        return _result_error("Verification code must contain digits only")
+    if not re.fullmatch(r"[0-9]{1,12}", code):
+        if _set_pending(account, password_hash, host, deadline):
+            return _result_error("Verification code must contain digits only")
+        return _login_required(account, "Verification expired. Sign in again.")
 
     try:
-        _perform_login(int(code))
-        return _result_ok()
-    except Exception as exc:
-        return _result_error(exc)
+        # Keep leading zeros; the service expects the code as text.
+        candidate = _perform_login(account, password_hash, host, code)
+        return _commit_login(candidate)
+    except EzvizError as exc:
+        if exc.code in (1011, 1012) and _set_pending(account, password_hash, host, deadline):
+            return _result_error(exc)
+        return _login_required(account, str(exc))
+    except Exception:
+        return _login_required(account, "Authentication failed. Sign in again.")
 
 
 def refresh():
@@ -708,15 +780,17 @@ def set_plug(serial, enabled, device_name=None):
 
     try:
         current = _get_plugs_raw()
-        for plug in current:
-            if plug.get("serial") == serial and plug.get("online") is False:
-                return _result_error(
-                    EzvizError("Device is unavailable"),
-                    plugs=current,
-                    serial=serial,
-                    device_name=device_name or plug.get("name"),
-                    error_kind="device_unavailable",
-                )
+        target = next((plug for plug in current if plug.get("serial") == serial), None)
+        if target is None or target.get("online") is False or type(target.get("is_on")) is not bool:
+            return _result_error(
+                EzvizError("Device is unavailable"),
+                plugs=current,
+                serial=serial,
+                device_name=device_name or (target or {}).get("name"),
+                error_kind="device_unavailable",
+            )
+        if target["is_on"] is wanted:
+            return _result_ok(current)
 
         _set_switch_request(serial, wanted)
 
@@ -779,17 +853,22 @@ def set_plug(serial, enabled, device_name=None):
 
 
 def logout():
-    global _token, _pending_account, _pending_password_hash
-
+    global _token
+    _clear_pending()
     account = str(_token.get("account") or "")
-    try:
-        if _token.get("session_id"):
-            _http_json("DELETE", LOGOUT_PATH, retry_401=False)
-    except Exception:
-        pass
+    remote_ok = not bool(_token.get("session_id"))
+    if not remote_ok:
+        try:
+            remote_ok = _is_ok(_http_json("DELETE", LOGOUT_PATH, retry_401=False))
+        except Exception:
+            pass
 
-    _token = {"account": account, "api_url": DEFAULT_API}
-    _pending_account = None
-    _pending_password_hash = None
-    _save_token()
-    return {"status": "login_required", "account": account}
+    candidate = {"account": account, "api_url": DEFAULT_API}
+    try:
+        _save_token(candidate)
+    except Exception:
+        # Do not silently report logout if old credentials remain on disk.
+        return _result_error("Local logout could not be saved. Retry logout.")
+    _token = candidate
+    return _login_required(account, None if remote_ok else
+                           "Signed out locally. EZVIZ server logout could not be confirmed.")
