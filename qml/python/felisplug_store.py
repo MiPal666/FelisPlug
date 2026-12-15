@@ -2,6 +2,8 @@
 """Owner-only Sailfish Secrets storage and crash-recoverable session migration."""
 import base64
 import ctypes
+from contextlib import contextmanager
+import fcntl
 import hmac
 import json
 import os
@@ -120,6 +122,31 @@ class SessionStore:
         except OSError:
             raise StorageError("Cannot protect session directory") from None
 
+    @contextmanager
+    def _locked(self):
+        self._ensure_directory()
+        fd = None
+        try:
+            fd = os.open(self.directory / "secure-session.lock",
+                         os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+            info = os.fstat(fd)
+            if info.st_uid != os.getuid() or not stat.S_ISREG(info.st_mode):
+                raise StorageError("Unsafe secure session lock")
+            os.fchmod(fd, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            if fd is not None:
+                os.close(fd)
+            raise StorageError("Secure session storage is busy or unavailable") from None
+        except StorageError:
+            if fd is not None:
+                os.close(fd)
+            raise
+        try:
+            yield
+        finally:
+            os.close(fd)
+
     def _sync_directory(self):
         fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
@@ -228,11 +255,17 @@ class SessionStore:
         return state
 
     def load(self):
-        self._ensure_directory()
-        state = self._cleanup(self._read_state())
+        with self._locked():
+            return self._load_locked()
+
+    def _load_locked(self):
+        state = self._read_state()
+        if state["legacy_consumed"]:
+            # Remove plaintext before attempting deletion of retired secrets.
+            self._remove_legacy()
+        state = self._cleanup(state)
         if state["legacy_consumed"]:
             # The active pointer is authoritative. Never fall back to plaintext.
-            self._remove_legacy()
             if state["active"]:
                 return _decode_session(self.rpc("read", state["active"]))
             return {"account": state["account"]} if state["account"] else {}
@@ -240,19 +273,23 @@ class SessionStore:
         legacy = self._read_json(self.legacy_file)
         if legacy is None or not (legacy.get("session_id") or legacy.get("rf_session_id")):
             account = _account((legacy or {}).get("account", ""))
-            if not self.clear(account):
+            if not self._clear_locked(account):
                 raise StorageError("Plaintext session cleanup incomplete")
             return {"account": account} if account else {}
         token = _decode_session(_session_bytes(legacy))
-        self.save(token)
+        self._save_locked(token)
         return token
 
     def save(self, token):
+        with self._locked():
+            return self._save_locked(token)
+
+    def _save_locked(self, token):
         payload = _session_bytes(token)
-        self._ensure_directory()
-        state = self._cleanup(self._read_state())
+        state = self._read_state()
         if state["legacy_consumed"]:
             self._remove_legacy()
+        state = self._cleanup(state)
 
         # Persist an opaque pending ID before the native write. A crash before
         # pointer commit leaves the old active secret (or plaintext) authoritative.
@@ -275,7 +312,10 @@ class SessionStore:
         return True
 
     def clear(self, account=""):
-        self._ensure_directory()
+        with self._locked():
+            return self._clear_locked(account)
+
+    def _clear_locked(self, account):
         state = self._read_state()
         retired = state["retired"] + [item for item in (state["active"], state["pending"]) if item]
         tombstone = dict(state, active="", pending="", retired=retired,
