@@ -198,6 +198,25 @@ class BackendTests(unittest.TestCase):
                 backend._set_switch_request("dummy", True)
             http.assert_called_once()
 
+    def test_no_legacy_retry_on_auth_storage_or_ambiguous_api_error(self):
+        for error in (backend.AuthRequired("Session expired"),
+                      backend.EzvizError("Secure storage unavailable"),
+                      backend.EzvizError("Unexpected API error", 500),
+                      backend.EzvizError("Device unavailable", 2003)):
+            with self.subTest(error=error), patch.object(backend, "_http_json", side_effect=error) as http:
+                with self.assertRaises(backend.EzvizError):
+                    backend._set_switch_request("dummy", True)
+                http.assert_called_once()
+
+    def test_legacy_fallback_only_for_unsupported_endpoint(self):
+        for code in (404, 405, 501):
+            with self.subTest(code=code), patch.object(
+                    backend, "_http_json",
+                    side_effect=[backend.EzvizError("Unsupported", code), ok()]) as http:
+                backend._set_switch_request("dummy", True)
+                self.assertEqual(http.call_count, 2)
+                self.assertEqual(http.call_args.args[:2], ("POST", backend.SWITCH_LEGACY_PATH))
+
     def test_unknown_relay_not_switched(self):
         for plugs in ([], [{"serial": "dummy", "online": False, "is_on": False}],
                       [{"serial": "dummy", "online": True, "is_on": None}]):
