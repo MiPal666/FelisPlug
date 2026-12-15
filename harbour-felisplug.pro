@@ -3,7 +3,7 @@ CONFIG += sailfishapp_no_deploy_qml sailfishapp c++11
 SOURCES += src/main.cpp src/sessionsecrets.cpp
 HEADERS += src/sessionsecrets.h
 CONFIG += link_pkgconfig
-PKGCONFIG += sailfishsecrets
+PKGCONFIG += sailfishapp sailfishsecrets
 INCLUDEPATH += /usr/include/Sailfish
 QMAKE_LFLAGS += -Wl,--export-dynamic
 !isEmpty(FELISPLUG_BUILD_VERSION): DEFINES += FELISPLUG_BUILD_VERSION=$$FELISPLUG_BUILD_VERSION
