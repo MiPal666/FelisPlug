@@ -1,7 +1,7 @@
 Name:       harbour-felisplug
 Summary:    Unofficial EZVIZ smart plug controller
 Version:    1.0.1
-Release:    0.3
+Release:    1
 License:    GPL-3.0-or-later
 URL:        https://github.com/MiPal666/FelisPlug
 Source0:    %{name}-%{version}.tar.bz2
