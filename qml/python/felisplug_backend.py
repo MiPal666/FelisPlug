@@ -6,23 +6,23 @@
 Only the consumer-cloud operations needed by the application are implemented:
 login/session refresh, MFA, dynamic smart-plug discovery and relay switching.
 
-No account password is persisted.  Only the EZVIZ session/refresh token and
-account name are stored in the application's private config directory.
+No account password is persisted. EZVIZ session credentials are stored in
+owner-only Sailfish Secrets; the private config holds only opaque IDs.
 """
 
 import hashlib
 import json
-import os
 import re
 import ssl
 from pathlib import Path
-import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+from felisplug_store import SessionStore, StorageError
 
 
 DEFAULT_API = "apiieu.ezvizlife.com"
@@ -106,40 +106,27 @@ def _headers(include_session=True):
 
 def _load_token():
     global _token
+    _token = {}
     try:
-        data = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
-        _token = data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        _token = {}
-    return _token
+        candidate = SessionStore(CONFIG_DIR).load()
+        if candidate.get("session_id"):
+            _validated_host(candidate.get("api_url"))
+        _token = candidate
+        return _token
+    except (StorageError, OSError):
+        raise EzvizError("Secure session storage unavailable. Restart or retry.") from None
 
 
 def _save_token(candidate=None):
     candidate = _token if candidate is None else candidate
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(str(CONFIG_DIR), 0o700)
-    except OSError:
-        pass
-
-    fd, tmp_name = tempfile.mkstemp(
-        prefix="session-",
-        suffix=".json",
-        dir=str(CONFIG_DIR),
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(candidate, handle, ensure_ascii=False, indent=2)
-            handle.write("\n")
-        os.chmod(tmp_name, 0o600)
-        os.replace(tmp_name, str(SESSION_FILE))
-        os.chmod(str(SESSION_FILE), 0o600)
-    finally:
-        try:
-            if os.path.exists(tmp_name):
-                os.unlink(tmp_name)
-        except OSError:
-            pass
+        store = SessionStore(CONFIG_DIR)
+        if candidate.get("session_id") or candidate.get("rf_session_id"):
+            _validated_host(candidate.get("api_url"))
+            return store.save(candidate)
+        return store.clear(candidate.get("account", ""))
+    except (StorageError, OSError):
+        raise EzvizError("Secure session storage unavailable. Restart or retry.") from None
 
 
 def _validated_host(host):
@@ -283,15 +270,22 @@ def _refresh_session():
                          rf_session_id=str(info.get("refreshSessionId") or ""))
         if not candidate["session_id"] or not candidate["rf_session_id"]:
             raise AuthRequired("EZVIZ returned an incomplete session")
-        _save_token(candidate)
+        try:
+            _save_token(candidate)
+        except Exception:
+            # The cloud may already have rotated the previous refresh token.
+            # Do not keep using the old in-memory session after a storage error.
+            _token = {}
+            raise
         _token = candidate
         return
 
     if code in (403, "403"):
         candidate = {"account": str(_token.get("account") or ""), "api_url": DEFAULT_API}
         _token = candidate
-        _save_token(candidate)
-        raise AuthRequired("Session expired")
+        clean = _save_token(candidate)
+        raise AuthRequired("Session expired" if clean else
+                           "Session expired. Secure storage cleanup is pending.")
 
     raise EzvizError("Could not refresh EZVIZ session")
 
@@ -440,7 +434,14 @@ def _commit_login(candidate):
     global _token
     _save_token(candidate)
     _token = candidate
-    return _result_ok()
+    try:
+        return _result_ok()
+    except AuthRequired as exc:
+        return _login_required(candidate["account"], str(exc))
+    except Exception:
+        # Authentication is complete even if device discovery fails.
+        return {"status": "ok", "plugs": [], "account": candidate["account"],
+                "error": "Signed in. Device list unavailable; refresh to retry."}
 
 
 def _as_bool(value):
@@ -693,17 +694,15 @@ def _result_error(message, plugs=None, serial=None, device_name=None, error_kind
 
 def initialize():
     """Load saved session and, when possible, return the live plug list."""
-    _load_token()
-    account = str(_token.get("account") or "")
-
-    if not _token.get("session_id") or not _token.get("rf_session_id"):
-        return {"status": "login_required", "account": account}
-
     try:
+        _load_token()
+        account = str(_token.get("account") or "")
+        if not _token.get("session_id") or not _token.get("rf_session_id"):
+            return _login_required(account)
         _refresh_session()
         return _result_ok()
-    except AuthRequired:
-        return {"status": "login_required", "account": account}
+    except AuthRequired as exc:
+        return _login_required(str(_token.get("account") or ""), str(exc))
     except Exception as exc:
         return _result_error(exc)
 
@@ -715,6 +714,8 @@ def login(account, password):
     password = str(password or "")
     if not account or not password:
         return _result_error("Enter account and password")
+    if len(account) > 1024 or len(password) > 4096:
+        return _result_error("Invalid account or password length")
 
     password_hash = hashlib.md5(password.encode("utf-8")).hexdigest()
     del password
@@ -743,7 +744,9 @@ def submit_mfa(code):
     code = str(code or "").strip()
     if not re.fullmatch(r"[0-9]{1,12}", code):
         if _set_pending(account, password_hash, host, deadline):
-            return _result_error("Verification code must contain digits only")
+            result = _result_error("Verification code must contain digits only")
+            result["account"] = account
+            return result
         return _login_required(account, "Verification expired. Sign in again.")
 
     try:
@@ -752,7 +755,9 @@ def submit_mfa(code):
         return _commit_login(candidate)
     except EzvizError as exc:
         if exc.code in (1011, 1012) and _set_pending(account, password_hash, host, deadline):
-            return _result_error(exc)
+            result = _result_error(exc)
+            result["account"] = account
+            return result
         return _login_required(account, str(exc))
     except Exception:
         return _login_required(account, "Authentication failed. Sign in again.")
@@ -765,11 +770,8 @@ def refresh():
         if not _token.get("session_id"):
             raise AuthRequired("Login required")
         return _result_ok()
-    except AuthRequired:
-        return {
-            "status": "login_required",
-            "account": str(_token.get("account") or ""),
-        }
+    except AuthRequired as exc:
+        return _login_required(str(_token.get("account") or ""), str(exc))
     except Exception as exc:
         return _result_error(exc)
 
@@ -824,11 +826,8 @@ def set_plug(serial, enabled, device_name=None):
             device_name=device_name,
         )
 
-    except AuthRequired:
-        return {
-            "status": "login_required",
-            "account": str(_token.get("account") or ""),
-        }
+    except AuthRequired as exc:
+        return _login_required(str(_token.get("account") or ""), str(exc))
     except Exception as exc:
         try:
             plugs = _get_plugs_raw()
@@ -856,8 +855,8 @@ def logout():
     global _token
     _clear_pending()
     account = str(_token.get("account") or "")
-    remote_ok = not bool(_token.get("session_id"))
-    if not remote_ok:
+    remote_ok = False
+    if _token.get("session_id"):
         try:
             remote_ok = _is_ok(_http_json("DELETE", LOGOUT_PATH, retry_401=False))
         except Exception:
@@ -865,10 +864,14 @@ def logout():
 
     candidate = {"account": account, "api_url": DEFAULT_API}
     try:
-        _save_token(candidate)
+        clean = _save_token(candidate)
     except Exception:
-        # Do not silently report logout if old credentials remain on disk.
+        # Do not silently report logout if its durable state cannot be committed.
         return _result_error("Local logout could not be saved. Retry logout.")
     _token = candidate
-    return _login_required(account, None if remote_ok else
-                           "Signed out locally. EZVIZ server logout could not be confirmed.")
+    if not clean:
+        message = ("Signed out locally. Secure storage cleanup is pending." if remote_ok else
+                   "Signed out locally. Server logout unconfirmed; secure storage cleanup pending.")
+    else:
+        message = None if remote_ok else "Signed out locally. EZVIZ server logout could not be confirmed."
+    return _login_required(account, message)
