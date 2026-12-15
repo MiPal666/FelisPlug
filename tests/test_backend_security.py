@@ -91,6 +91,16 @@ class BackendTests(unittest.TestCase):
             refresh.assert_called_once()
             self.assertEqual(factory.return_value.open.call_count, 2)
 
+    def test_refresh_endpoint_failure_does_not_enable_legacy_retry(self):
+        backend._token = {"session_id": "dummy", "rf_session_id": "refresh"}
+        error = urllib.error.HTTPError("https://example.org", 401, "", {}, io.BytesIO(b""))
+        with patch.object(backend, "_make_opener") as factory, patch.object(
+                backend, "_refresh_session", side_effect=backend.EzvizError("Unsupported", 404)):
+            factory.return_value.open.side_effect = error
+            with self.assertRaises(backend.TransportError):
+                backend._set_switch_request("dummy", True)
+            self.assertEqual(factory.return_value.open.call_count, 1)
+
     def test_json_response_size_limit(self):
         with patch.object(backend, "MAX_RESPONSE_BYTES", 16):
             with self.assertRaises(backend.TransportError):
