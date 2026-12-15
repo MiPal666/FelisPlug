@@ -4,6 +4,7 @@
 #include <sailfishapp.h>
 #include "sessionsecrets.h"
 #include <QCoreApplication>
+#include <QFile>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QQuickView>
@@ -22,6 +23,13 @@ int main(int argc, char *argv[])
 #ifdef FELISPLUG_BUILD_VERSION
     app->setApplicationVersion(QString::fromLatin1(FELISPLUG_STRINGIFY(FELISPLUG_BUILD_VERSION)));
 #endif
+    // RPM metadata is authoritative even when qmake reuses object files.
+    QFile versionFile(SailfishApp::pathTo(QStringLiteral("version")).toLocalFile());
+    if (versionFile.open(QIODevice::ReadOnly)) {
+        const QByteArray version = versionFile.read(128).trimmed();
+        if (!version.isEmpty() && versionFile.atEnd())
+            app->setApplicationVersion(QString::fromLatin1(version));
+    }
 
     QTranslator translator;
     if (translator.load(QLocale::system(), QStringLiteral("harbour-felisplug"),
