@@ -1,7 +1,7 @@
 Name:       harbour-felisplug
 Summary:    Unofficial EZVIZ smart plug controller
 Version:    1.0.1
-Release:    0.2
+Release:    0.3
 License:    GPL-3.0-or-later
 URL:        https://github.com/MiPal666/FelisPlug
 Source0:    %{name}-%{version}.tar.bz2
@@ -34,6 +34,9 @@ Unofficial Sailfish OS client for controlling EZVIZ smart plugs.
 
 %install
 %qmake5_install
+# Keep the displayed version in sync even for incremental builds.
+printf '%s\n' '%{version}-%{release}' > %{buildroot}%{_datadir}/%{name}/version
+chmod 0644 %{buildroot}%{_datadir}/%{name}/version
 translations_dir="%{buildroot}%{_datadir}/%{name}/translations"
 install -d -m 0755 "$translations_dir"
 for catalog in translations/%{name}-*.ts; do
