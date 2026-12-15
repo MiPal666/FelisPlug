@@ -40,8 +40,8 @@
         <translation>Soukromí a upozornění</translation>
     </message>
     <message>
-        <source>Your EZVIZ password is never stored. Session tokens and account information are stored locally for subsequent launches.</source>
-        <translation>Heslo k účtu EZVIZ se nikdy neukládá. Tokeny relace a údaje o účtu se místně uchovávají pro další spuštění.</translation>
+        <source>Your EZVIZ password is never stored. Session credentials are protected by Sailfish Secrets for subsequent launches.</source>
+        <translation>Heslo k účtu EZVIZ se nikdy neukládá. Údaje relace pro další spuštění chrání Sailfish Secrets.</translation>
     </message>
     <message>
         <source>License</source>
@@ -81,6 +81,54 @@
 </context>
 <context>
     <name>FirstPage</name>
+    <message>
+        <source>Secure session storage unavailable. Restart or retry.</source>
+        <translation>Zabezpečené úložiště relace není dostupné. Zkuste to znovu nebo restartujte aplikaci.</translation>
+    </message>
+    <message>
+        <source>Signed out locally. Secure storage cleanup is pending.</source>
+        <translation>Místní odhlášení proběhlo. Dokončení úklidu zabezpečeného úložiště čeká.</translation>
+    </message>
+    <message>
+        <source>Signed out locally. Server logout unconfirmed; secure storage cleanup pending.</source>
+        <translation>Místní odhlášení proběhlo. Odhlášení ze serveru nebylo potvrzeno a úklid zabezpečeného úložiště čeká.</translation>
+    </message>
+    <message>
+        <source>Session expired. Secure storage cleanup is pending.</source>
+        <translation>Platnost relace vypršela. Dokončení úklidu zabezpečeného úložiště čeká.</translation>
+    </message>
+    <message>
+        <source>Session expired</source>
+        <translation>Platnost relace vypršela.</translation>
+    </message>
+    <message>
+        <source>Login required</source>
+        <translation>Je nutné přihlášení.</translation>
+    </message>
+    <message>
+        <source>Signed in. Device list unavailable; refresh to retry.</source>
+        <translation>Přihlášení proběhlo. Seznam zařízení není dostupný; zkuste jej obnovit.</translation>
+    </message>
+    <message>
+        <source>Verification expired. Sign in again.</source>
+        <translation>Platnost ověření vypršela. Přihlaste se znovu.</translation>
+    </message>
+    <message>
+        <source>Signed out locally. EZVIZ server logout could not be confirmed.</source>
+        <translation>Místní odhlášení proběhlo. Odhlášení ze serveru EZVIZ se nepodařilo potvrdit.</translation>
+    </message>
+    <message>
+        <source>Local logout could not be saved. Retry logout.</source>
+        <translation>Místní odhlášení se nepodařilo uložit. Opakujte odhlášení.</translation>
+    </message>
+    <message>
+        <source>Authentication failed. Sign in again.</source>
+        <translation>Ověření se nezdařilo. Přihlaste se znovu.</translation>
+    </message>
+    <message>
+        <source>Backend operation failed. Please try again.</source>
+        <translation>Operace backendu se nezdařila. Zkuste to znovu.</translation>
+    </message>
     <message>
         <source>Felis Plug for EZVIZ</source>
         <translation>Felis Plug pro EZVIZ</translation>
@@ -130,8 +178,8 @@
         <translation>Zpět k přihlášení</translation>
     </message>
     <message>
-        <source>Your password is used only for authentication and is not stored. EZVIZ session tokens and account information are stored locally.</source>
-        <translation>Heslo se používá pouze pro přihlášení a neukládá se. Tokeny relace EZVIZ a údaje o účtu se ukládají místně.</translation>
+        <source>Your password is used only for authentication and is not stored. EZVIZ session tokens are protected by Sailfish Secrets.</source>
+        <translation>Heslo se používá pouze pro přihlášení a neukládá se. Tokeny relace EZVIZ chrání Sailfish Secrets.</translation>
     </message>
     <message>
         <source>Logout</source>
