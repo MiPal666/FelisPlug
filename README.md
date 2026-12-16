@@ -19,6 +19,12 @@ Unofficial Sailfish OS client for EZVIZ smart plugs.
 - Sailfish OS (aarch64 RPM for the Jolla Phone 2026)
 - EZVIZ account
 
+## Install via Harpoon
+
+Open [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), choose **Scan QR code** and scan the code below to add the application and receive future updates from GitHub Releases. Alternatively, add the [repository URL](https://github.com/MiPal666/FelisPlug) manually.
+
+<img src="docs/harpoon-qr.svg" alt="Harpoon QR code for FelisPlug" width="222">
+
 ## Installation and build
 
 Download the current RPM from the [GitHub releases](https://github.com/MiPal666/FelisPlug/releases).
